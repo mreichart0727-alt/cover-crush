@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: cover-crush
+    runtime: node
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: ALLOW_DEV
+        value: "0"
+      - key: VITE_DISCORD_CLIENT_ID
+        value: "1584090913049809009"
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: LASTFM_API_KEY
+        sync: false

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cover Crush</title>
+</head>
+<body>
+<div class="eq" id="eq" aria-hidden="true"></div>
+
+<main>
+  <header class="logo">
+    <h1>COVER<span>CRUSH</span></h1>
+  </header>
+
+  <!-- BOOT -->
+  <section id="boot" class="cab center">
+    <p class="blink px" id="bootMsg">CONNECTING…</p>
+    <form id="devForm" class="hide">
+      <p class="note">Browser test mode: pick a name to join the room.</p>
+      <label class="lbl" for="devName">NAME</label>
+      <input id="devName" maxlength="24" autocomplete="off">
+      <button class="btn" style="margin-top:14px">JOIN</button>
+    </form>
+  </section>
+
+  <!-- LOBBY -->
+  <section id="lobby" class="cab hide">
+    <div class="split">
+      <div>
+        <span class="lbl" style="margin-top:0">PLAYERS</span>
+        <ul class="players" id="lobbyPlayers"></ul>
+        <form id="lfmForm" class="lfm">
+          <label class="lbl" for="lfm">YOUR LAST.FM USERNAME</label>
+          <div class="inline">
+            <input id="lfm" autocomplete="off" maxlength="15" placeholder="username">
+            <button class="btn c">SAVE</button>
+          </div>
+          <p class="note">Your top albums go into the crate the room guesses from.</p>
+        </form>
+      </div>
+      <div>
+        <span class="lbl" style="margin-top:0">GAME SETTINGS <small id="hostNote"></small></span>
+        <div class="grid2">
+          <div><label class="lbl" for="source">WHOSE CRATE</label><select id="source"></select></div>
+          <div><label class="lbl" for="period">ERA</label>
+            <select id="period">
+              <option value="7day">Last 7 days</option><option value="1month">Last month</option>
+              <option value="3month">Last 3 months</option><option value="6month">Last 6 months</option>
+              <option value="12month">Last year</option><option value="overall">All time</option>
+            </select></div>
+          <div><label class="lbl" for="crate">TOP ALBUMS EACH</label>
+            <select id="crate"><option>25</option><option>50</option><option>100</option></select></div>
+          <div><label class="lbl" for="rounds">ROUNDS</label>
+            <select id="rounds"><option>5</option><option>10</option><option>15</option><option>20</option></select></div>
+          <div><label class="lbl" for="seconds">SECONDS EACH</label>
+            <select id="seconds"><option>20</option><option>30</option><option>45</option></select></div>
+          <div><label class="lbl" for="mode">FILTER</label>
+            <select id="mode"><option value="pixel">Pixelate</option><option value="blur">Blur</option></select></div>
+        </div>
+        <button id="start" class="btn insert"><span class="blink">▶ START RACE</span></button>
+        <p class="note center" id="startNote"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- GAME -->
+  <section id="game" class="cab hide">
+    <div class="split game">
+      <div>
+        <div class="hud">
+          <div><small>RECORD</small><b id="rnd">1/10</b></div>
+          <div><small>YOUR SCORE</small><b id="myScore">0</b></div>
+          <div><small>TIME</small><b id="clock" class="cy">30</b></div>
+        </div>
+        <div class="timebar"><i id="timebar"></i></div>
+        <div class="deck">
+          <div class="vinyl"></div>
+          <div class="sleeve" id="sleeve">
+            <canvas id="cv" width="600" height="600"></canvas>
+            <span class="res" id="res"></span>
+            <div class="count hide" id="count"></div>
+            <div class="solvedTag hide" id="solvedTag"></div>
+          </div>
+        </div>
+        <div class="tiles" id="tiles" aria-label="Scrambled album title"></div>
+        <div class="clues" id="clues" aria-label="Clues"></div>
+        <div id="play">
+          <div class="sugg">
+            <input id="guess" autocomplete="off" placeholder="Type an album…" aria-label="Your guess">
+            <ul id="sl" class="hide"></ul>
+          </div>
+          <div class="ctrls">
+            <button id="go" class="btn">GUESS</button>
+            <button id="hint" class="btn c">SHARPEN<small id="hintCost">−100 · 3 left</small></button>
+          </div>
+        </div>
+        <div id="reveal" class="reveal hide"></div>
+      </div>
+      <aside>
+        <span class="lbl" style="margin-top:0">LEADERBOARD</span>
+        <ol class="board" id="board"></ol>
+        <span class="lbl">FEED</span>
+        <ul class="feed" id="feed"></ul>
+      </aside>
+    </div>
+  </section>
+
+  <!-- OVER -->
+  <section id="over" class="cab hide center">
+    <span class="lbl" style="margin-top:0">FINAL STANDINGS</span>
+    <div class="podium" id="podium"></div>
+    <ol class="board wide" id="finalBoard"></ol>
+    <button id="again" class="btn insert">BACK TO LOBBY</button>
+    <p class="note" id="againNote"></p>
+  </section>
+</main>
+
+<canvas id="fx" aria-hidden="true"></canvas>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
