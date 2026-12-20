@@ -68,7 +68,7 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--yel);outli
 .pop{animation:pop .35s ease}
 @keyframes pop{40%{transform:scale(1.35)}}
 .deck{position:relative;margin:18px auto 0;width:min(100%,430px);aspect-ratio:1.18/1}
-.vinyl{position:absolute;top:4%;right:0;width:84%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,var(--red) 0 15%,#111 15.5% 17%,transparent 17.5%),repeating-radial-gradient(circle,#161018 0 2px,#221a28 2px 4px);box-shadow:0 10px 30px rgba(0,0,0,.6);animation:spin 3s linear infinite}
+.vinyl{position:absolute;top:4%;right:0;width:84%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,var(--red) 0 15%,#111 15.5% 17%,transparent 17.5%),repeating-radial-gradient(circle,#161018 0 2px,#221a28 2px 4px);box-shadow:0 10px 30px rgba(0,0,0,.6)}
 .vinyl::after{content:"";position:absolute;inset:48.5%;border-radius:50%;background:var(--bg)}
 @keyframes spin{to{transform:rotate(360deg)}}
 .sleeve{position:absolute;left:0;top:0;width:84.7%;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#000;border:4px solid #0b0514;box-shadow:8px 8px 0 #0b0514,0 0 0 2px var(--line)}
@@ -132,3 +132,62 @@ input:focus,select:focus,button:focus-visible{outline:3px solid var(--yel);outli
 .podium .s{font:400 10px var(--px);color:var(--yel);margin:4px 0 8px}
 
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}
+
+/* ===== Fit-to-screen game layout (no scrolling while playing) ===== */
+body.playing{height:100dvh;overflow:hidden}
+body.playing .eq{opacity:.18}
+body.playing main{max-width:none;height:100dvh;padding:8px;display:flex;flex-direction:column}
+body.playing .logo h1{font-size:clamp(14px,2.4vh,22px);margin:0 0 6px;text-shadow:2px 2px 0 var(--red),4px 4px 0 #5b1fa8}
+body.playing #game{flex:1;min-height:0;overflow:hidden;margin-top:0;padding:clamp(8px,1.6vh,16px);border-radius:16px;display:flex}
+.gamegrid{flex:1;min-height:0;display:grid;gap:clamp(10px,2vw,22px);
+  grid-template-columns:auto minmax(0,1fr) minmax(200px,.75fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"cover mid side"}
+.g-cover{grid-area:cover;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.g-mid{grid-area:mid;display:flex;flex-direction:column;justify-content:center;min-height:0;overflow:hidden}
+.g-side{grid-area:side;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.g-side .feed{flex:1;max-height:none;min-height:0}
+/* cover sized by whichever runs out first: height or width */
+.g-cover .deck{margin:10px 0 0;width:min(46vw,calc((100dvh - 150px) * 1.18));max-width:100%;aspect-ratio:1.18/1;flex:none}
+.hud b{font-size:clamp(11px,1.9vh,15px)}
+.hud div{padding:5px 4px}
+.timebar{margin-top:8px}
+.tiles{margin-top:0}
+.tiles b{width:clamp(20px,3.4vh,28px);height:clamp(24px,4.2vh,34px);font-size:clamp(9px,1.5vh,12px)}
+.clues{padding:10px 12px;gap:6px;margin-top:clamp(8px,1.6vh,16px)}
+.clue{font-size:14px}
+.chips i{font-size:12px;padding:1px 8px}
+.sugg{margin-top:clamp(8px,1.6vh,16px)}
+.sugg ul{top:auto;bottom:100%;margin:0 0 6px}   /* open upward so it never runs off-screen */
+.ctrls{margin-top:8px}
+.ctrls .btn{min-height:46px}
+.reveal{margin-top:8px}
+.reveal h2{font-size:clamp(18px,3.2vh,28px)}
+
+/* medium: two columns, leaderboard becomes a strip on top, feed hidden */
+@media (max-width:900px){
+  .gamegrid{grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
+    grid-template-areas:"side side" "cover mid"}
+  .g-side .lbl,.g-side .feed{display:none}
+  .g-side .board{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+  .g-side .board li{flex:none;padding:4px 8px}
+  .g-side .board li::before{display:none}
+  .g-side .av{width:24px;height:24px;font-size:9px}
+  .g-side .pname small{display:none}
+  .g-cover .deck{width:min(44vw,calc((100dvh - 190px) * 1.18))}
+}
+/* phones / narrow panes: single column, cover shrinks to leave room for typing */
+@media (max-width:600px){
+  .gamegrid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;
+    grid-template-areas:"side" "cover" "mid";gap:8px;align-content:start}
+  .g-cover{overflow:visible}
+  .g-cover .deck{width:min(100%,calc((100dvh - 400px) * 1.18));margin:8px auto 0}
+  .g-mid{justify-content:flex-start;overflow:visible}
+  .clue>b{width:72px}
+  .clues .clue:nth-child(n+3){display:none}   /* keep genre + sounds-like on small screens */
+  body.playing .logo{display:none}
+}
+/* very short windows (e.g. Discord picture-in-picture) */
+@media (max-height:480px){
+  body.playing .logo{display:none}
+  .clues .clue:nth-child(n+3){display:none}
+  .g-cover .deck{width:min(40vw,calc((100dvh - 110px) * 1.18))}
+}

@@ -108,7 +108,7 @@ function feed(text, kind = '') {
   while ($('feed').children.length > 40) $('feed').lastChild.remove();
 }
 
-const show = id => ['boot', 'lobby', 'game', 'over'].forEach(x => $(x).classList.toggle('hide', x !== id));
+const show = id => { ['boot', 'lobby', 'game', 'over'].forEach(x => $(x).classList.toggle('hide', x !== id)); document.body.classList.toggle('playing', id === 'game'); };
 const meP = () => S?.players.find(p => p.id === me);
 const isHost = () => S?.hostId === me;
 const now = () => Date.now() + offset;
@@ -125,7 +125,7 @@ function render() {
   const phase = S.phase;
   if (phase === 'lobby' || phase === 'loading') { show('lobby'); renderLobby(); }
   else if (phase === 'over') { show('over'); renderOver(); }
-  else { show('game'); renderGame(); }
+  else { show('game'); renderGame(); requestAnimationFrame(fitDeck); }
   lastPhase = phase;
 }
 
@@ -291,6 +291,26 @@ function draw(full, counting, stage, sharp, mode, img, failed) {
   }
 }
 requestAnimationFrame(frame);
+
+// Shrink the cover until the whole game fits the window (no scrolling while playing).
+function fitDeck() {
+  if (!document.body.classList.contains('playing')) return;
+  const deck = document.querySelector('.g-cover .deck'), cover = document.querySelector('.g-cover'), game = $('game');
+  deck.style.width = '';
+  for (let i = 0; i < 8; i++) {
+    const over = innerWidth > 600 ? cover.scrollHeight - cover.clientHeight : game.scrollHeight - game.clientHeight;
+    if (over <= 1) break;
+    const w = deck.getBoundingClientRect().width;
+    const nw = Math.max(110, w - over * 1.18 - 2);
+    if (nw >= w) break;
+    deck.style.width = nw + 'px';
+  }
+}
+addEventListener('resize', () => requestAnimationFrame(fitDeck));
+const fitObserver = new ResizeObserver(() => requestAnimationFrame(fitDeck));
+for (const el of [document.querySelector('.g-cover'), document.querySelector('.hud'), $('game'), $('tiles')]) fitObserver.observe(el);
+document.fonts?.ready.then(() => requestAnimationFrame(fitDeck));
+setInterval(() => { if (document.body.classList.contains('playing')) fitDeck(); }, 1000);
 
 function shake() { const s = $('sleeve'); s.classList.remove('shake'); void s.offsetWidth; s.classList.add('shake'); }
 

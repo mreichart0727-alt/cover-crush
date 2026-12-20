@@ -66,11 +66,11 @@
 
   <!-- GAME -->
   <section id="game" class="cab hide">
-    <div class="split game">
-      <div>
+    <div class="gamegrid">
+      <div class="g-cover">
         <div class="hud">
           <div><small>RECORD</small><b id="rnd">1/10</b></div>
-          <div><small>YOUR SCORE</small><b id="myScore">0</b></div>
+          <div><small>SCORE</small><b id="myScore">0</b></div>
           <div><small>TIME</small><b id="clock" class="cy">30</b></div>
         </div>
         <div class="timebar"><i id="timebar"></i></div>
@@ -83,6 +83,8 @@
             <div class="solvedTag hide" id="solvedTag"></div>
           </div>
         </div>
+      </div>
+      <div class="g-mid">
         <div class="tiles" id="tiles" aria-label="Scrambled album title"></div>
         <div class="clues" id="clues" aria-label="Clues"></div>
         <div id="play">
@@ -97,10 +99,10 @@
         </div>
         <div id="reveal" class="reveal hide"></div>
       </div>
-      <aside>
+      <aside class="g-side">
         <span class="lbl" style="margin-top:0">LEADERBOARD</span>
         <ol class="board" id="board"></ol>
-        <span class="lbl">FEED</span>
+        <span class="lbl feedlbl">FEED</span>
         <ul class="feed" id="feed"></ul>
       </aside>
     </div>
