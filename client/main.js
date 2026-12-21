@@ -1,4 +1,4 @@
-import { DiscordSDK } from '@discord/embedded-app-sdk';
+import { DiscordSDK, RPCCloseCodes } from '@discord/embedded-app-sdk';
 import './style.css';
 
 const $ = id => document.getElementById(id);
@@ -19,6 +19,7 @@ let me = null;           // my player id
 let offset = 0;          // server clock - local clock
 let pool = [];
 let ws = null, joinMsg = null, retry = 0;
+let sdk = null, menuOpen = false, endArmed = 0;
 let covers = {}, coverFail = {}, drawnKey = '', lastPhase = '', lastIdx = -1;
 
 $('eq').innerHTML = Array.from({ length: 36 }, () =>
@@ -28,7 +29,7 @@ $('eq').innerHTML = Array.from({ length: 36 }, () =>
 async function boot() {
   if (IN_DISCORD) {
     try {
-      const sdk = new DiscordSDK(CLIENT_ID);
+      sdk = new DiscordSDK(CLIENT_ID);
       await sdk.ready();
       const { code } = await sdk.commands.authorize({
         client_id: CLIENT_ID, response_type: 'code', state: '', prompt: 'none', scope: ['identify']
@@ -126,6 +127,8 @@ function render() {
   if (phase === 'lobby' || phase === 'loading') { show('lobby'); renderLobby(); }
   else if (phase === 'over') { show('over'); renderOver(); }
   else { show('game'); renderGame(); requestAnimationFrame(fitDeck); }
+  if (phase !== 'round' && phase !== 'reveal') menuOpen = false;
+  renderMenu();
   lastPhase = phase;
 }
 
@@ -244,7 +247,7 @@ function loadCover(m) {
 function frame() {
   requestAnimationFrame(frame);
   if (!S || !S.round || (S.phase !== 'round' && S.phase !== 'reveal')) return;
-  const r = S.round, t = now(), p = meP();
+  const r = S.round, t = S.paused ? S.pausedAt : now(), p = meP();
   const total = r.seconds * 1000;
   const remain = Math.max(0, r.endsAt - t);
 
@@ -389,3 +392,54 @@ function tick() {
 }
 
 boot();
+
+/* ---------------- pause menu ---------------- */
+function renderMenu() {
+  const inRace = S && (S.phase === 'round' || S.phase === 'reveal');
+  const open = inRace && (menuOpen || S.paused);
+  $('menu').classList.toggle('hide', !open);
+  document.body.classList.toggle('paused', !!(inRace && S.paused));
+  if (!open) return;
+  const host = isHost(), hostName = S.players.find(x => x.id === S.hostId)?.name || 'The host';
+  $('menuTitle').textContent = S.paused ? 'PAUSED' : 'MENU';
+  $('menuNote').textContent = S.paused
+    ? (host ? 'The race is frozen for everyone.' : `${hostName} paused the race.`)
+    : (host ? 'Back to lobby ends the race for everyone.' : `Only ${hostName} (host) can pause or end the race.`);
+  const b = [];
+  if (host) {
+    b.push(S.paused ? '<button class="btn" data-act="resume">▶ RESUME</button>'
+                    : '<button class="btn" data-act="pause">PAUSE FOR EVERYONE</button>');
+    b.push(`<button class="btn c" data-act="endgame">${Date.now() < endArmed ? 'TAP AGAIN TO END' : 'BACK TO LOBBY'}</button>`);
+  }
+  if (!S.paused) b.push('<button class="btn ghost" data-act="close">BACK TO GAME</button>');
+  b.push('<button class="btn ghost danger" data-act="leave">LEAVE GAME</button>');
+  $('menuBtns').innerHTML = b.join('');
+}
+
+function leaveGame() {
+  try { ws?.close(1000); } catch {}
+  ws = null; joinMsg = null;
+  if (sdk) { try { sdk.close(RPCCloseCodes.CLOSE_NORMAL, 'Left the game'); return; } catch {} }
+  $('bootMsg').textContent = 'YOU LEFT THE GAME. RELAUNCH TO PLAY AGAIN.';
+  menuOpen = false; renderMenu(); show('boot');
+}
+
+$('menuBtn').onclick = () => { menuOpen = true; renderMenu(); };
+$('menuBtns').onclick = e => {
+  const act = e.target.closest('[data-act]')?.dataset.act;
+  if (!act) return;
+  if (act === 'close') { menuOpen = false; renderMenu(); }
+  else if (act === 'pause') { send({ t: 'pause' }); }
+  else if (act === 'resume') { menuOpen = false; send({ t: 'resume' }); }
+  else if (act === 'endgame') {
+    if (Date.now() < endArmed) { endArmed = 0; menuOpen = false; send({ t: 'endgame' }); }
+    else { endArmed = Date.now() + 3000; renderMenu(); setTimeout(renderMenu, 3100); }
+  }
+  else if (act === 'leave') leaveGame();
+};
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !S || (S.phase !== 'round' && S.phase !== 'reveal')) return;
+  if ($('sl') && !$('sl').classList.contains('hide')) return;
+  if (S.paused) { if (isHost()) send({ t: 'resume' }); return; }
+  menuOpen = !menuOpen; renderMenu();
+});
