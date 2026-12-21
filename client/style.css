@@ -191,3 +191,10 @@ body.playing #game{flex:1;min-height:0;overflow:hidden;margin-top:0;padding:clam
   .clues .clue:nth-child(n+3){display:none}
   .g-cover .deck{width:min(40vw,calc((100dvh - 110px) * 1.18))}
 }
+
+
+/* Mobile safe areas (notch, home bar) */
+:root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+main{padding-top:calc(16px + var(--sat));padding-left:calc(14px + var(--sal));padding-right:calc(14px + var(--sar))}
+body.playing main{padding:calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}
+@media (max-width:600px){input[type=text],input:not([type]){font-size:16px}}
