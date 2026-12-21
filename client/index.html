@@ -58,6 +58,17 @@
           <div><label class="lbl" for="mode">FILTER</label>
             <select id="mode"><option value="pixel">Pixelate</option><option value="blur">Blur</option></select></div>
         </div>
+        <div class="genres">
+          <label class="lbl" for="genreIn">GENRE CRATES <small>· no Last.fm needed</small></label>
+          <div class="gchips" id="genreChips"></div>
+          <form id="genreForm" class="inline">
+            <input id="genreIn" list="genreList" autocomplete="off" maxlength="40" placeholder="Search 500+ genres or type any tag">
+            <datalist id="genreList"></datalist>
+            <button class="btn c" title="Add genre">ADD</button>
+            <button type="button" class="btn y" id="genreDice" title="Add a random genre" aria-label="Add a random genre">🎲</button>
+          </form>
+          <details class="gbrowse" id="genreBrowse"><summary>Browse all genres</summary><div id="genreGroups"></div></details>
+        </div>
         <button id="start" class="btn insert"><span class="blink">▶ START RACE</span></button>
         <p class="note center" id="startNote"></p>
       </div>
