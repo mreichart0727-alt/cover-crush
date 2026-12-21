@@ -1,5 +1,6 @@
 import { DiscordSDK, RPCCloseCodes } from '@discord/embedded-app-sdk';
 import './style.css';
+import { GENRES, ALL_GENRES } from './genres.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -143,8 +144,11 @@ function renderLobby() {
   if (!p?.lastfm && store.get('cc_lfm') && !renderLobby.autoSent) { renderLobby.autoSent = true; send({ t: 'lastfm', username: store.get('cc_lfm') }); }
 
   const linked = S.players.filter(x => x.connected && x.lastfm);
-  $('source').innerHTML = `<option value="mix">Everyone's mix</option>` +
+  const genres = S.settings.genres || [];
+  $('source').innerHTML = `<option value="mix">${genres.length && linked.length ? 'Everyone + genres' : genres.length ? 'Genre crates' : 'Everyone\'s mix'}</option>` +
+    (genres.length && linked.length ? '<option value="genres">Genre crates only</option>' : '') +
     linked.map(x => `<option value="${esc(x.id)}">${esc(x.name)} only</option>`).join('');
+  renderGenres(host, genres);
   for (const k of ['source', 'period', 'crate', 'rounds', 'seconds', 'mode']) {
     $(k).value = String(S.settings[k]);
     if (k === 'source' && $(k).value !== S.settings.source) $(k).value = 'mix';
@@ -153,12 +157,14 @@ function renderLobby() {
   $('hostNote').textContent = host ? '· you\'re the host' : '· host picks';
   const loading = S.phase === 'loading';
   $('start').classList.toggle('hide', !host);
-  $('start').disabled = loading || !linked.length;
+  const ready = linked.length || genres.length;
+  $('start').disabled = loading || !ready;
   $('start').innerHTML = loading ? 'LOADING CRATES…' : '<span class="blink">▶ START RACE</span>';
   if (Date.now() < noteUntil && !loading) return;
-  $('startNote').textContent = loading ?'Digging through everyone\'s Last.fm…'
-    : !linked.length ? 'At least one player needs to add a Last.fm username.'
-    : host ? `${linked.length} crate${linked.length > 1 ? 's' : ''} ready.` : 'Waiting for the host to start…';
+  const crates = linked.length + genres.length;
+  $('startNote').textContent = loading ? 'Digging through the crates…'
+    : !ready ? (host ? 'Add a Last.fm username or pick a genre crate below.' : 'No Last.fm? Ask the host to add a genre crate.')
+    : host ? `${crates} crate${crates > 1 ? 's' : ''} ready.` : 'Waiting for the host to start…';
 }
 
 function renderGame() {
@@ -199,7 +205,7 @@ function renderGame() {
     const v = S.reveal;
     $('reveal').innerHTML = `
       <h2>${esc(v.name)}</h2><p>${esc(v.artist)}</p>
-      <p class="from">From ${esc(listJoin(v.owners))}'s crate · ${v.plays.toLocaleString()} scrobbles</p>
+      <p class="from">${crateText(v.owners, v.plays)}</p>
       <ul class="sol">${v.solvers.length ? v.solvers.map((s, i) => `<li>${['🥇', '🥈', '🥉'][i] || '✅'} ${esc(s.name)} · ${s.t}s</li>`).join('') : '<li>Nobody got it 💀</li>'}</ul>
       <p class="nx" id="nx"></p>`;
     $('reveal').classList.remove('hide');
@@ -214,8 +220,16 @@ function clueCard(c) {
   if (c.similar?.length) rows.push(['SOUNDS LIKE', `<span class="chips">${c.similar.map(t => `<i>${esc(t)}</i>`).join('')}</span>`]);
   const facts = [c.tracks && `${c.tracks} tracks`, c.listeners && `${fmtNum(c.listeners)} listeners on Last.fm`].filter(Boolean);
   if (facts.length) rows.push(['ALBUM', esc(facts.join(' · '))]);
-  if (c.owners?.length) rows.push(['CRATE', `${esc(listJoin(c.owners))} · ${(c.plays || 0).toLocaleString()} plays`]);
+  if (c.owners?.length) rows.push(['CRATE', crateText(c.owners, c.plays, true)]);
   return rows.map(([k, v]) => `<div class="clue"><b>${k}</b><span>${v}</span></div>`).join('');
+}
+
+// "From Marcus's crate · 120 scrobbles" / "From the #shoegaze crate"
+function crateText(owners = [], plays = 0, short = false) {
+  const people = owners.filter(o => !o.startsWith('#')), tags = owners.filter(o => o.startsWith('#'));
+  const who = [people.length && `${listJoin(people)}'s`, tags.length && `the ${listJoin(tags)}`].filter(Boolean).join(' & ');
+  const n = people.length && plays ? ` · ${plays.toLocaleString()} ${short ? 'plays' : 'scrobbles'}` : '';
+  return short ? esc(who.replace(/'s$/, '') + n) : `From ${esc(who)} crate${tags.length + people.length > 1 ? 's' : ''}${esc(n)}`;
 }
 
 const listJoin =a => a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' & ' + a.at(-1);
@@ -392,6 +406,40 @@ function tick() {
 }
 
 boot();
+
+/* ---------------- genre crates ---------------- */
+$('genreList').innerHTML = ALL_GENRES.map(g => `<option value="${esc(g)}">`).join('');
+$('genreGroups').innerHTML = Object.entries(GENRES).map(([fam, list]) =>
+  `<div class="gfam"><b>${esc(fam.toUpperCase())}</b><div>${list.map(g => `<button type="button" class="gpick" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div></div>`).join('');
+const genreTag = s => s.toLowerCase().replace(/^#/, '').replace(/\s+/g, ' ').trim();
+function setGenres(list) { send({ t: 'settings', settings: { genres: list } }); }
+function addGenre(g) {
+  g = genreTag(g);
+  const cur = S?.settings.genres || [];
+  if (!g || cur.includes(g)) return;
+  if (cur.length >= 6) return lobbyNote('Up to 6 genre crates at once.');
+  setGenres([...cur, g]);
+  if (S?.settings.source !== 'mix' && S?.settings.source !== 'genres') send({ t: 'settings', settings: { source: 'mix' } });
+}
+function renderGenres(host, genres) {
+  $('genreChips').innerHTML = genres.length
+    ? genres.map(g => `<span class="gchip">#${esc(g)}${host ? `<button type="button" data-x="${esc(g)}" aria-label="Remove ${esc(g)}">✕</button>` : ''}</span>`).join('')
+    : `<span class="note">${host ? 'None yet. Anyone can play from a genre crate.' : 'The host can add genre crates.'}</span>`;
+  $('genreForm').classList.toggle('hide', !host);
+  $('genreBrowse').classList.toggle('hide', !host);
+  for (const b of document.querySelectorAll('.gpick')) b.classList.toggle('on', genres.includes(b.dataset.g));
+}
+$('genreForm').onsubmit = e => { e.preventDefault(); addGenre($('genreIn').value); $('genreIn').value = ''; };
+$('genreDice').onclick = () => {
+  const cur = S?.settings.genres || [], left = ALL_GENRES.filter(g => !cur.includes(g));
+  addGenre(left[Math.random() * left.length | 0]);
+};
+$('genreChips').onclick = e => { const x = e.target.closest('[data-x]')?.dataset.x; if (x) setGenres((S?.settings.genres || []).filter(g => g !== x)); };
+$('genreGroups').onclick = e => {
+  const g = e.target.closest('.gpick')?.dataset.g; if (!g) return;
+  const cur = S?.settings.genres || [];
+  cur.includes(g) ? setGenres(cur.filter(x => x !== g)) : addGenre(g);
+};
 
 /* ---------------- pause menu ---------------- */
 function renderMenu() {
