@@ -63,6 +63,22 @@ export async function fetchTopAlbums(apiKey, user, period, limit) {
   })).filter(a => a.name && a.img && !a.img.includes(BLANK));
 }
 
+// Genre crates: the top albums Last.fm listeners have tagged with a genre.
+export async function fetchTagAlbums(apiKey, tag, limit) {
+  const u = `${LASTFM}?method=tag.gettopalbums&tag=${encodeURIComponent(tag)}&limit=${limit}&api_key=${apiKey}&format=json`;
+  const r = await fetch(u, { signal: AbortSignal.timeout(10000) });
+  const j = await r.json();
+  if (j.error) throw new Error(j.message || 'Last.fm error ' + j.error);
+  return (j.albums?.album || []).map(a => ({
+    name: a.name,
+    artist: a.artist?.name || '',
+    plays: 0,
+    img: (a.image?.find(i => i.size === 'extralarge') || {})['#text'] || ''
+  })).filter(a => a.name && a.img && !a.img.includes(BLANK));
+}
+export const cleanTag = t => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const TAG_OK = /^[\p{L}\p{N} &'.+\/-]{1,40}$/u;
+
 // Clue card: genre tags, sound-alike artists, track count, global listeners.
 // Anything that mentions the album or artist name is filtered out.
 const JUNK_TAGS = /^(albums? i own|seen live|favou?rites?|favorite albums?|my albums|vinyl|\d{4}s?|\d{2}s|best of .*|owned|cd|albums?)$/i;
@@ -170,21 +186,23 @@ const SETTINGS = {
   crate: v => [25, 50, 100, 250, 500].includes(+v) ? +v : undefined,
   rounds: v => [5, 10, 15, 20].includes(+v) ? +v : undefined,
   seconds: v => [20, 30, 45].includes(+v) ? +v : undefined,
-  mode: v => ['pixel', 'blur'].includes(v) ? v : undefined
+  mode: v => ['pixel', 'blur'].includes(v) ? v : undefined,
+  genres: v => Array.isArray(v) ? [...new Set(v.map(cleanTag).filter(t => TAG_OK.test(t)))].slice(0, 6) : undefined
 };
 
 export class Room {
-  constructor(id, { apiKey, fetcher = fetchTopAlbums, clueFetcher = fetchClues, coverFetcher = fetchCover, onEmpty = () => {} }) {
+  constructor(id, { apiKey, fetcher = fetchTopAlbums, tagFetcher = fetchTagAlbums, clueFetcher = fetchClues, coverFetcher = fetchCover, onEmpty = () => {} }) {
     this.id = id;
     this.apiKey = apiKey;
     this.fetcher = fetcher;
+    this.tagFetcher = tagFetcher;
     this.clueFetcher = clueFetcher;
     this.coverFetcher = coverFetcher;
     this.onEmpty = onEmpty;
     this.players = new Map();
     this.hostId = null;
     this.phase = 'lobby';           // lobby | loading | round | reveal | over
-    this.settings = { source: 'mix', period: 'overall', crate: 100, rounds: 10, seconds: 30, mode: 'pixel' };
+    this.settings = { source: 'mix', period: 'overall', crate: 100, rounds: 10, seconds: 30, mode: 'pixel', genres: [] };
     this.deck = []; this.pool = []; this.idx = -1;
     this.round = null; this.reveal = null;
     this.timer = null; this.gen = 0; this.emptyTimer = null;
@@ -317,30 +335,36 @@ export class Room {
   async startInner() {
     const linked = [...this.players.values()].filter(p => p.connected && p.lastfm);
     const s = this.settings;
-    const sources = s.source === 'mix' ? linked : linked.filter(p => p.id === s.source);
-    if (!sources.length) return this.feed('Someone needs to add their Last.fm username first.', 'warn');
+    const sources = s.source === 'mix' ? linked : s.source === 'genres' ? [] : linked.filter(p => p.id === s.source);
+    const tags = s.source === 'mix' || s.source === 'genres' ? s.genres : [];
+    if (!sources.length && !tags.length) return this.feed('Add a Last.fm username or pick a genre crate first.', 'warn');
 
     const gen = ++this.gen;
     this.phase = 'loading'; this.sync();
-    const results = await Promise.allSettled(sources.map(p => this.fetcher(this.apiKey, p.lastfm, s.period, s.crate)));
+    const jobs = [
+      ...sources.map(p => ({ label: p.name, what: p.lastfm, run: () => this.fetcher(this.apiKey, p.lastfm, s.period, s.crate) })),
+      ...tags.map(t => ({ label: '#' + t, what: 'the ' + t + ' crate', run: () => this.tagFetcher(this.apiKey, t, s.crate) }))
+    ];
+    const results = await Promise.allSettled(jobs.map(j => j.run()));
     if (gen !== this.gen) return;
 
     const merged = new Map();
     results.forEach((r, i) => {
-      const who = sources[i];
-      if (r.status === 'rejected') return this.feed(`Couldn't load ${who.lastfm}: ${r.reason?.message || 'error'}`, 'warn');
+      const job = jobs[i];
+      if (r.status === 'rejected') return this.feed(`Couldn't load ${job.what}: ${r.reason?.message || 'error'}`, 'warn');
+      if (!r.value.length && job.label.startsWith('#')) return this.feed(`No albums found for ${job.what}. Try a different genre.`, 'warn');
       for (const a of r.value) {
         const key = norm(a.name) + '|' + norm(a.artist);
         const m = merged.get(key);
-        if (m) { m.plays += a.plays; if (!m.owners.includes(who.name)) m.owners.push(who.name); }
-        else merged.set(key, { ...a, owners: [who.name] });
+        if (m) { m.plays += a.plays; if (!m.owners.includes(job.label)) m.owners.push(job.label); }
+        else merged.set(key, { ...a, owners: [job.label] });
       }
     });
     const all = [...merged.values()];
-    if (all.length < 3) { this.phase = 'lobby'; this.sync(); return this.feed('Not enough albums with cover art. Try a longer era.', 'warn'); }
+    if (all.length < 3) { this.phase = 'lobby'; this.sync(); return this.feed('Not enough albums with cover art. Try a longer era or another genre.', 'warn'); }
 
-    const users = sources.map(p => p.lastfm.toLowerCase());
-    const candidates = pickAlbums(all, s.rounds + 6, users, sources.map(p => p.name));
+    const users = [...sources.map(p => p.lastfm.toLowerCase()), ...tags.map(t => 'tag:' + t)];
+    const candidates = pickAlbums(all, s.rounds + 6, users, jobs.map(j => j.label));
     const covers = await mapLimit(candidates, 4, a => this.coverFetcher(a.img));
     if (gen !== this.gen) return;
     candidates.forEach((a, i) => a.cover = covers[i]);
