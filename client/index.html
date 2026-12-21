@@ -50,7 +50,7 @@
               <option value="12month">Last year</option><option value="overall">All time</option>
             </select></div>
           <div><label class="lbl" for="crate">TOP ALBUMS EACH</label>
-            <select id="crate"><option>25</option><option>50</option><option>100</option></select></div>
+            <select id="crate"><option>25</option><option>50</option><option selected>100</option><option value="250">250 (deep cuts)</option><option value="500">500 (deep cuts)</option></select></div>
           <div><label class="lbl" for="rounds">ROUNDS</label>
             <select id="rounds"><option>5</option><option>10</option><option>15</option><option>20</option></select></div>
           <div><label class="lbl" for="seconds">SECONDS EACH</label>
@@ -72,6 +72,7 @@
           <div><small>RECORD</small><b id="rnd">1/10</b></div>
           <div><small>SCORE</small><b id="myScore">0</b></div>
           <div><small>TIME</small><b id="clock" class="cy">30</b></div>
+          <button id="menuBtn" class="menuBtn" aria-label="Menu" title="Menu (Esc)">☰</button>
         </div>
         <div class="timebar"><i id="timebar"></i></div>
         <div class="deck">
@@ -98,6 +99,13 @@
           </div>
         </div>
         <div id="reveal" class="reveal hide"></div>
+      </div>
+      <div id="menu" class="menu hide" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+        <div class="menuBox">
+          <h2 id="menuTitle" class="px">MENU</h2>
+          <p class="note center" id="menuNote"></p>
+          <div class="menuBtns" id="menuBtns"></div>
+        </div>
       </div>
       <aside class="g-side">
         <span class="lbl" style="margin-top:0">LEADERBOARD</span>
