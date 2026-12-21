@@ -117,11 +117,57 @@ export async function fetchCover(url) {
 // Remembers each player's Last.fm username across relaunches (in memory).
 export const savedLastfm = new Map();
 
+// Albums each Last.fm user has already seen recently (in memory), so the
+// next games favour covers nobody has played yet.
+const recentByUser = new Map();
+const RECENT_MAX = 400;
+const albumKey = a => norm(a.name) + '|' + norm(a.artist);
+function markPlayed(users, albums) {
+  for (const u of users) {
+    const list = recentByUser.get(u) || [];
+    for (const a of albums) { const k = albumKey(a); const i = list.indexOf(k); if (i >= 0) list.splice(i, 1); list.push(k); }
+    recentByUser.set(u, list.slice(-RECENT_MAX));
+  }
+}
+// Higher = played more recently by someone in the room; -1 = never seen.
+function recency(users, a) {
+  const k = albumKey(a); let best = -1;
+  for (const u of users) { const i = (recentByUser.get(u) || []).indexOf(k); if (i > best) best = i; }
+  return best;
+}
+
+// Pick n albums: unseen first, max one album per artist, and in a mix each
+// player's crate gets an even share.
+export function pickAlbums(all, n, users = [], owners = []) {
+  const fresh = shuffle(all.filter(a => recency(users, a) < 0));
+  const seen = shuffle(all.filter(a => recency(users, a) >= 0)).sort((x, y) => recency(users, x) - recency(users, y));
+  const order = [...fresh, ...seen];
+  if (owners.length > 1) {
+    const lanes = owners.map(o => order.filter(a => a.owners[0] === o || (a.owners.includes(o) && !owners.includes(a.owners[0]))));
+    const used = new Set(); const rr = [];
+    for (let i = 0; rr.length < order.length && i < order.length; i++)
+      for (const lane of lanes) { const a = lane[i]; if (a && !used.has(a)) { used.add(a); rr.push(a); } }
+    for (const a of order) if (!used.has(a)) rr.push(a);
+    order.splice(0, order.length, ...rr);
+  }
+  const out = [], artists = new Map();
+  for (const cap of [1, 2, Infinity]) {
+    for (const a of order) {
+      if (out.length >= n) break;
+      if (out.includes(a)) continue;
+      const k = norm(a.artist), c = artists.get(k) || 0;
+      if (c < cap) { out.push(a); artists.set(k, c + 1); }
+    }
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
 const PERIODS = ['7day', '1month', '3month', '6month', '12month', 'overall'];
 const SETTINGS = {
   source: v => typeof v === 'string' && v.length < 40 ? v : undefined,
   period: v => PERIODS.includes(v) ? v : undefined,
-  crate: v => [25, 50, 100].includes(+v) ? +v : undefined,
+  crate: v => [25, 50, 100, 250, 500].includes(+v) ? +v : undefined,
   rounds: v => [5, 10, 15, 20].includes(+v) ? +v : undefined,
   seconds: v => [20, 30, 45].includes(+v) ? +v : undefined,
   mode: v => ['pixel', 'blur'].includes(v) ? v : undefined
@@ -138,10 +184,11 @@ export class Room {
     this.players = new Map();
     this.hostId = null;
     this.phase = 'lobby';           // lobby | loading | round | reveal | over
-    this.settings = { source: 'mix', period: 'overall', crate: 50, rounds: 10, seconds: 30, mode: 'pixel' };
+    this.settings = { source: 'mix', period: 'overall', crate: 100, rounds: 10, seconds: 30, mode: 'pixel' };
     this.deck = []; this.pool = []; this.idx = -1;
     this.round = null; this.reveal = null;
     this.timer = null; this.gen = 0; this.emptyTimer = null;
+    this.pausedAt = null;
   }
 
   /* ---------- messaging ---------- */
@@ -153,6 +200,7 @@ export class Room {
     const r = this.round, a = this.deck[this.idx];
     return {
       t: 'state', now: Date.now(), hostId: this.hostId, phase: this.phase, settings: this.settings,
+      paused: !!this.pausedAt, pausedAt: this.pausedAt,
       players: [...this.players.values()].map(p => ({
         id: p.id, name: p.name, avatar: p.avatar, lastfm: p.lastfm, score: p.score, connected: p.connected,
         solved: r?.solved.get(p.id)?.pts ?? null, sharp: r?.sharp.get(p.id) || 0
@@ -197,7 +245,37 @@ export class Room {
     this.sync();
   }
 
-  stop() { clearTimeout(this.timer); this.gen++; }
+  stop() { clearTimeout(this.timer); this.gen++; this.pausedAt = null; }
+
+  /* ---------- pause menu ---------- */
+  pause(p) {
+    if (this.pausedAt || (this.phase !== 'round' && this.phase !== 'reveal')) return;
+    this.pausedAt = Date.now();
+    clearTimeout(this.timer);
+    this.feed(`⏸ ${p.name} paused the race`);
+    this.sync();
+  }
+  resume(p) {
+    if (!this.pausedAt) return;
+    const d = Date.now() - this.pausedAt, gen = this.gen;
+    this.pausedAt = null;
+    if (this.phase === 'round' && this.round) {
+      this.round.startsAt += d; this.round.endsAt += d;
+      this.timer = setTimeout(() => this.endRound(gen), Math.max(0, this.round.endsAt - Date.now()));
+    } else if (this.phase === 'reveal' && this.reveal) {
+      this.reveal.nextAt += d;
+      this.timer = setTimeout(() => this.next(gen), Math.max(0, this.reveal.nextAt - Date.now()));
+    }
+    this.feed(`▶ ${p.name} resumed the race`);
+    this.sync();
+  }
+  toLobby(msg) {
+    this.stop();
+    this.phase = 'lobby'; this.round = null; this.reveal = null; this.deck = []; this.idx = -1;
+    for (const [pid, x] of this.players) { x.score = 0; if (!x.connected) this.players.delete(pid); }
+    this.sync();
+    if (msg) this.feed(msg);
+  }
 
   /* ---------- client messages ---------- */
   handle(id, m) {
@@ -220,8 +298,11 @@ export class Room {
       for (const [pid, x] of this.players) { x.score = 0; if (!x.connected) this.players.delete(pid); }
       this.sync();
     }
+    else if (m.t === 'pause' && isHost) this.pause(p);
+    else if (m.t === 'resume' && isHost) this.resume(p);
+    else if (m.t === 'endgame' && isHost && ['loading', 'round', 'reveal', 'over'].includes(this.phase)) this.toLobby(`${p.name} ended the race`);
     else if (m.t === 'guess') this.guess(p, String(m.text || '').slice(0, 200));
-    else if (m.t === 'sharpen' && this.phase === 'round' && !this.round.solved.has(id)) {
+    else if (m.t === 'sharpen' && this.phase === 'round' && !this.pausedAt && !this.round.solved.has(id)) {
       const n = this.round.sharp.get(id) || 0;
       if (n < MAX_SHARP) { this.round.sharp.set(id, n + 1); this.sync(); }
     }
@@ -258,7 +339,8 @@ export class Room {
     const all = [...merged.values()];
     if (all.length < 3) { this.phase = 'lobby'; this.sync(); return this.feed('Not enough albums with cover art. Try a longer era.', 'warn'); }
 
-    const candidates = shuffle([...all]).slice(0, s.rounds + 6);
+    const users = sources.map(p => p.lastfm.toLowerCase());
+    const candidates = pickAlbums(all, s.rounds + 6, users, sources.map(p => p.name));
     const covers = await mapLimit(candidates, 4, a => this.coverFetcher(a.img));
     if (gen !== this.gen) return;
     candidates.forEach((a, i) => a.cover = covers[i]);
@@ -267,6 +349,7 @@ export class Room {
     const clues = await mapLimit(this.deck, 4, a => this.clueFetcher(this.apiKey, a));
     if (gen !== this.gen) return;
     this.deck.forEach((a, i) => a.clues = clues[i] || {});
+    markPlayed(users, this.deck);
     this.pool = all.map(a => [clean(a.name), a.artist]);
     for (const p of this.players.values()) p.score = 0;
     this.broadcast({ t: 'pool', pool: this.pool });
@@ -292,7 +375,7 @@ export class Room {
 
   guess(p, text) {
     const r = this.round, a = this.deck[this.idx], now = Date.now();
-    if (this.phase !== 'round' || !r || now < r.startsAt || r.solved.has(p.id)) return;
+    if (this.phase !== 'round' || this.pausedAt || !r || now < r.startsAt || r.solved.has(p.id)) return;
     if (now - p.lastGuess < 600) return;
     p.lastGuess = now;
     const g = norm(text);
@@ -317,7 +400,7 @@ export class Room {
   }
 
   checkAllSolved() {
-    if (this.phase !== 'round' || !this.round) return;
+    if (this.phase !== 'round' || !this.round || this.pausedAt) return;
     const active = [...this.players.values()].filter(p => p.connected);
     if (active.length && active.every(p => this.round.solved.has(p.id))) this.endRound(this.gen);
   }
