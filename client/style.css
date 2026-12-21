@@ -192,9 +192,22 @@ body.playing #game{flex:1;min-height:0;overflow:hidden;margin-top:0;padding:clam
   .g-cover .deck{width:min(40vw,calc((100dvh - 110px) * 1.18))}
 }
 
-
 /* Mobile safe areas (notch, home bar) */
 :root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
 main{padding-top:calc(16px + var(--sat));padding-left:calc(14px + var(--sal));padding-right:calc(14px + var(--sar))}
 body.playing main{padding:calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px + var(--sab)) calc(8px + var(--sal))}
 @media (max-width:600px){input[type=text],input:not([type]){font-size:16px}}
+
+/* Pause menu */
+.hud{position:relative;grid-template-columns:repeat(3,1fr) auto}
+.menuBtn{background:#0e0619;border:2px solid var(--line);color:var(--ink);border-radius:10px;font:400 14px/1 var(--px);padding:6px 9px;cursor:pointer;align-self:center}
+.menuBtn:hover{border-color:var(--cyan);color:var(--cyan)}
+#game{position:relative}
+.menu{position:absolute;inset:0;z-index:40;display:grid;place-items:center;background:rgba(10,4,20,.78);backdrop-filter:blur(3px);border-radius:inherit;padding:16px}
+.menuBox{background:var(--panel);border:3px solid var(--line);border-radius:18px;padding:22px 20px;width:min(360px,100%);text-align:center;box-shadow:0 0 0 3px #000,0 20px 60px rgba(0,0,0,.6)}
+.menuBox h2{margin:0 0 6px;font-size:20px;color:var(--yel);text-shadow:2px 2px 0 var(--red)}
+.menuBtns{display:grid;gap:10px;margin-top:14px}
+.menuBtns .btn{width:100%;margin:0}
+.btn.ghost{background:transparent;border:2px solid var(--line);box-shadow:none;color:var(--ink)}
+.btn.ghost.danger{color:#ff8fa5;border-color:#5a2033}
+body.paused #play{opacity:.4;pointer-events:none}
