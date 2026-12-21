@@ -211,3 +211,19 @@ body.playing main{padding:calc(8px + var(--sat)) calc(8px + var(--sar)) calc(8px
 .btn.ghost{background:transparent;border:2px solid var(--line);box-shadow:none;color:var(--ink)}
 .btn.ghost.danger{color:#ff8fa5;border-color:#5a2033}
 body.paused #play{opacity:.4;pointer-events:none}
+
+/* Genre crates */
+.genres{margin-top:4px}
+.gchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.gchip{display:inline-flex;align-items:center;gap:6px;background:#4a1d3a;color:#ffc2d1;border-radius:999px;padding:3px 6px 3px 12px;font-size:14px}
+.gchip button{width:22px;height:22px;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.3);color:inherit;font-size:11px;cursor:pointer}
+.genres .inline .btn.y{padding:0 12px;font-size:16px}
+.gbrowse{margin-top:8px;font-size:14px}
+.gbrowse summary{cursor:pointer;color:var(--cyan);font:400 9px/2 var(--px);letter-spacing:1px}
+#genreGroups{max-height:260px;overflow:auto;margin-top:6px;padding:8px;background:#0e0619;border:2px solid var(--line);border-radius:12px}
+.gfam{margin-bottom:10px}
+.gfam b{display:block;font:400 8px/1.8 var(--px);color:var(--dim);letter-spacing:1px}
+.gfam>div{display:flex;flex-wrap:wrap;gap:5px}
+.gpick{width:auto;min-height:0;padding:3px 10px;border-radius:999px;font-size:13px;border:1px solid var(--line);background:transparent;cursor:pointer}
+.gpick:hover{border-color:var(--cyan)}
+.gpick.on{background:#4a1d3a;border-color:#ff8fa5;color:#ffc2d1}
